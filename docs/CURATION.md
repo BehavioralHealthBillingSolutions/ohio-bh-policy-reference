@@ -40,6 +40,19 @@ are maintained separately. A changed source PDF must be independently reviewed a
   Add a new dated version instead. It checks manifest byte hashes and omission page inventories.
 - Known excluded complete-source hashes and full agreement PDFs are blocked. This catches the
   reviewed originals; it is not a complete copyright/privacy detector for arbitrary new content.
+- The excluded-hash baseline is read from the base branch and combined with the proposed list.
+  A change that removes a hash recorded at the base fails. `--allow-exclusion-removal` exists
+  for a deliberate, reviewed local run; the workflow does not pass it.
+- Known limits of the automated check, recorded so they are not mistaken for coverage:
+  - Matching is on exact bytes. A re-saved, re-exported, trimmed, or otherwise altered copy of
+    an excluded original has a different hash and is not detected.
+  - The workflow file is taken from the proposed change on pull requests, so a pull request
+    that edits `.github/workflows/repository-validation.yml` can alter or skip the validation
+    step and still report the required check. Only review of `.github/` changes, or a GitHub
+    setting such as a required approval, covers this.
+  - The validator runs from the base branch, so a change to the validator applies only to
+    pull requests opened after it is merged; the change that introduces it is checked by the
+    previous version.
 - Code-owner approval is optional while Chelsea is the only maintainer. Review control-file
   changes carefully; administrators can change GitHub settings.
 - Keep fresh source bytes and historical interpretations separate. Do not silently replace a
