@@ -52,14 +52,28 @@ def check_omissions(records,read_file):
     return errors
 
 
-def validate(base,head):
+EXCLUSIONS='EXCLUDED_CONTENT_SHA256.json'
+
+
+def exclusion_hashes(ref,paths):
+    """Excluded-content hashes recorded at ref; empty when the file is absent there."""
+    return set(json.loads(read(ref,EXCLUSIONS))['sha256']) if EXCLUSIONS in paths else set()
+
+
+def validate(base,head,allow_exclusion_removal=False):
     before,after=tree(base),tree(head);errors=[]
     for path in before:
         if protected(path) and before[path]!=after.get(path):
             errors.append('Preserved source cannot be changed/deleted/renamed: '+path)
     manifest=json.loads(read(head,'PUBLICATION_MANIFEST.json'))
-    exclusions=json.loads(read(head,'EXCLUDED_CONTENT_SHA256.json'))
-    excluded=set(exclusions['sha256'])
+    # The baseline comes from the trusted base ref so a change cannot drop an entry and add the
+    # matching content in one step. A base without the file falls back to the proposed list.
+    excluded=exclusion_hashes(head,after)
+    if not allow_exclusion_removal:
+        baseline=exclusion_hashes(base,before)
+        for digest in sorted(baseline-excluded):
+            errors.append('Excluded-content hash removed from '+EXCLUSIONS+': '+digest)
+        excluded|=baseline
     sources={r['path']:r for r in manifest['preserved_sources']}
     for path,entry in after.items():
         blob=read(head,path);digest=hashlib.sha256(blob).hexdigest()
@@ -85,9 +99,16 @@ def validate(base,head):
     return errors
 
 
+def parse_args(argv=None):
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--base',required=True);ap.add_argument('--head',default='HEAD')
+    ap.add_argument('--allow-exclusion-removal',action='store_true',
+                    help='permit removing hashes recorded at the base ref; for a deliberate, reviewed local run only')
+    return ap.parse_args(argv)
+
+
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--base',required=True);ap.add_argument('--head',default='HEAD');args=ap.parse_args()
-    errors=validate(args.base,args.head)
+    args=parse_args()
+    errors=validate(args.base,args.head,args.allow_exclusion_removal)
     for e in errors:print('ERROR: '+e)
     if errors:raise SystemExit(1)
     print('PASS: immutable sources, exact hashes, exclusions, and omission disclosures verified.')
